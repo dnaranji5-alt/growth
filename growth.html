@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Financial Growth Explorer</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom Scrollbar for Table */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        /* Loading Spinner Animation */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-custom {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans min-h-screen">
+
+    <div class="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+        
+        <!-- Header & Controls -->
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold flex items-center gap-2 text-slate-900">
+                    <i data-lucide="trending-up" class="text-blue-600"></i>
+                    Financial Growth
+                </h1>
+                <p class="text-slate-500 text-xs md:text-sm mt-1">
+                    Analyze growth metrics for <span id="current-symbol" class="font-bold text-slate-800">AAPL</span>
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                <form id="search-form" class="relative group flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i data-lucide="search" class="h-4 w-4 text-slate-400"></i>
+                    </div>
+                    <input
+                        type="text"
+                        id="symbol-input"
+                        placeholder="Symbol (e.g., MSFT)"
+                        class="pl-10 pr-4 py-2 w-full bg-slate-100 border border-transparent focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-lg transition-all text-sm font-medium outline-none"
+                    />
+                </form>
+
+                <div class="bg-slate-100 p-1 rounded-lg flex items-center shrink-0">
+                    <button id="btn-quarter" class="flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all bg-white text-blue-600 shadow-sm">
+                        Quarterly
+                    </button>
+                    <button id="btn-annual" class="flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-500 hover:text-slate-700">
+                        Annual
+                    </button>
+                </div>
+
+                <button id="refresh-btn" class="p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center shrink-0">
+                    <i data-lucide="refresh-cw" class="h-5 w-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="error-container" class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl flex items-center gap-3">
+            <i data-lucide="alert-circle" class="h-5 w-5"></i>
+            <span id="error-message">Error fetching data.</span>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-container" class="hidden py-20 text-center">
+            <div class="inline-block animate-spin-custom rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <p class="mt-2 text-slate-500 text-sm">Fetching financial data...</p>
+        </div>
+
+        <!-- Main Content -->
+        <div id="dashboard-content" class="space-y-6 hidden">
+            
+            <!-- Metrics Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Revenue Card -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500 mb-1">Revenue Growth</p>
+                            <h3 class="text-2xl font-bold text-slate-900" id="metric-rev">0%</h3>
+                        </div>
+                        <div class="p-2 bg-slate-50 rounded-lg text-slate-600">
+                            <i data-lucide="dollar-sign" class="h-5 w-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-1 text-sm font-medium" id="trend-rev">
+                        <!-- JS will inject trend here -->
+                    </div>
+                </div>
+
+                <!-- Net Income Card -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500 mb-1">Net Income Growth</p>
+                            <h3 class="text-2xl font-bold text-slate-900" id="metric-income">0%</h3>
+                        </div>
+                        <div class="p-2 bg-slate-50 rounded-lg text-slate-600">
+                            <i data-lucide="activity" class="h-5 w-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-1 text-sm font-medium" id="trend-income"></div>
+                </div>
+
+                <!-- EPS Card -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500 mb-1">EPS Growth</p>
+                            <h3 class="text-2xl font-bold text-slate-900" id="metric-eps">0%</h3>
+                        </div>
+                        <div class="p-2 bg-slate-50 rounded-lg text-slate-600">
+                            <i data-lucide="trending-up" class="h-5 w-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-1 text-sm font-medium" id="trend-eps"></div>
+                </div>
+
+                <!-- FCF Card -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500 mb-1">FCF Growth</p>
+                            <h3 class="text-2xl font-bold text-slate-900" id="metric-fcf">0%</h3>
+                        </div>
+                        <div class="p-2 bg-slate-50 rounded-lg text-slate-600">
+                            <i data-lucide="calendar" class="h-5 w-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-1 text-sm font-medium" id="trend-fcf"></div>
+                </div>
+            </div>
+
+            <!-- Growth Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Main Chart -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 col-span-1 lg:col-span-2">
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">Revenue vs. Net Income</h3>
+                    <p class="text-slate-500 text-sm mb-4">Historical growth comparison over time.</p>
+                    <div class="relative h-[300px] md:h-[400px] w-full">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Secondary Chart -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 col-span-1 lg:col-span-2">
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">EPS & Free Cash Flow</h3>
+                    <p class="text-slate-500 text-sm mb-4">Profitability and liquidity growth trends.</p>
+                    <div class="relative h-[300px] md:h-[400px] w-full">
+                        <canvas id="secondaryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Growth Data Table -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200">
+                    <h3 class="text-lg font-bold text-slate-900">Historical Growth Data</h3>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-50 border-b border-slate-200">
+                            <tr>
+                                <th class="px-6 py-3 whitespace-nowrap">Date</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Revenue Growth</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Gross Profit</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Net Income</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">EPS Growth</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">FCF Growth</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body" class="divide-y divide-slate-100">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- NEW SECTION: Asset & Debt Dynamics -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-8">
+                <div class="px-6 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Asset & Debt Dynamics</h3>
+                        <p class="text-slate-500 text-sm">Balance sheet expansion and leverage trends.</p>
+                    </div>
+                </div>
+                
+                <div class="p-6 border-b border-slate-100">
+                    <div class="relative h-[300px] w-full">
+                        <canvas id="balanceSheetChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto custom-scrollbar max-h-[400px]">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-50 border-b border-slate-200 sticky top-0">
+                            <tr>
+                                <th class="px-6 py-3 whitespace-nowrap">Date</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Asset Growth</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Debt Growth</th>
+                                <th class="px-6 py-3 text-right whitespace-nowrap">Dividend Growth</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bs-table-body" class="divide-y divide-slate-100">
+                            <!-- Rows injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        const API_KEY = "gEZA1HnJ4wGa3bbLcjBluU43hr3T8GKs";
+        let currentSymbol = "AAPL";
+        let currentPeriod = "quarter";
+        let mainChartInstance = null;
+        let secondaryChartInstance = null;
+        let bsChartInstance = null; // Renamed from marketCapChartInstance
+
+        // Elements
+        const symbolInput = document.getElementById('symbol-input');
+        const searchForm = document.getElementById('search-form');
+        const refreshBtn = document.getElementById('refresh-btn');
+        const btnQuarter = document.getElementById('btn-quarter');
+        const btnAnnual = document.getElementById('btn-annual');
+        const loadingContainer = document.getElementById('loading-container');
+        const dashboardContent = document.getElementById('dashboard-content');
+        const errorContainer = document.getElementById('error-container');
+        const errorMessage = document.getElementById('error-message');
+        const tableBody = document.getElementById('table-body');
+        const bsTableBody = document.getElementById('bs-table-body');
+
+        // Initialize Icons
+        lucide.createIcons();
+
+        // Event Listeners
+        searchForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if(symbolInput.value.trim()) {
+                currentSymbol = symbolInput.value.trim().toUpperCase();
+                fetchData();
+            }
+        });
+
+        refreshBtn.addEventListener('click', fetchData);
+
+        btnQuarter.addEventListener('click', () => {
+            setPeriod('quarter');
+        });
+
+        btnAnnual.addEventListener('click', () => {
+            setPeriod('annual');
+        });
+
+        function setPeriod(period) {
+            currentPeriod = period;
+            // Update UI buttons
+            if (period === 'quarter') {
+                btnQuarter.className = "flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all bg-white text-blue-600 shadow-sm";
+                btnAnnual.className = "flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-500 hover:text-slate-700";
+            } else {
+                btnAnnual.className = "flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all bg-white text-blue-600 shadow-sm";
+                btnQuarter.className = "flex-1 px-3 py-1.5 text-xs font-semibold rounded-md transition-all text-slate-500 hover:text-slate-700";
+            }
+            fetchData();
+        }
+
+        async function fetchData() {
+            // UI States
+            loadingContainer.classList.remove('hidden');
+            dashboardContent.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+            document.getElementById('current-symbol').textContent = currentSymbol;
+
+            try {
+                // Growth Data URL (Contains Asset/Debt/Dividend info)
+                const growthUrl = `https://financialmodelingprep.com/stable/financial-growth?symbol=${currentSymbol}&period=${currentPeriod}&limit=20&apikey=${API_KEY}`;
+                
+                const response = await fetch(growthUrl);
+                const growthData = await response.json();
+
+                // Validation
+                if (!response.ok || growthData['Error Message']) {
+                    throw new Error(growthData['Error Message'] || "Failed to fetch growth data.");
+                }
+
+                if (!Array.isArray(growthData) || growthData.length === 0) {
+                    throw new Error("No growth data found for this symbol.");
+                }
+
+                // Process Growth Data
+                const reversedGrowthData = [...growthData].reverse();
+                
+                updateMetrics(growthData[0]);
+                updateCharts(reversedGrowthData);
+                updateTable(growthData); 
+                
+                // Update New Section
+                updateBalanceSheetSection(growthData, reversedGrowthData);
+
+                loadingContainer.classList.add('hidden');
+                dashboardContent.classList.remove('hidden');
+
+            } catch (err) {
+                console.error(err);
+                loadingContainer.classList.add('hidden');
+                errorContainer.classList.remove('hidden');
+                errorMessage.textContent = err.message || "An unexpected error occurred.";
+            }
+        }
+
+        function formatPercent(val) {
+            if (val === undefined || val === null) return 'N/A';
+            return (val * 100).toFixed(2) + '%';
+        }
+
+        function getTrendHTML(val) {
+            const isPos = val >= 0;
+            const color = isPos ? 'text-emerald-600' : 'text-rose-600';
+            
+            const svg = isPos 
+                ? `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>`
+                : `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline><polyline points="17 18 23 18 23 12"></polyline></svg>`;
+            
+            return `<span class="${color} flex items-center gap-1">${svg} ${Math.abs(val * 100).toFixed(2)}%</span> <span class="text-slate-400 font-normal">vs last period</span>`;
+        }
+
+        function updateMetrics(latest) {
+            document.getElementById('metric-rev').textContent = formatPercent(latest.revenueGrowth);
+            document.getElementById('trend-rev').innerHTML = getTrendHTML(latest.revenueGrowth);
+
+            document.getElementById('metric-income').textContent = formatPercent(latest.netIncomeGrowth);
+            document.getElementById('trend-income').innerHTML = getTrendHTML(latest.netIncomeGrowth);
+
+            document.getElementById('metric-eps').textContent = formatPercent(latest.epsgrowth);
+            document.getElementById('trend-eps').innerHTML = getTrendHTML(latest.epsgrowth);
+
+            document.getElementById('metric-fcf').textContent = formatPercent(latest.freeCashFlowGrowth);
+            document.getElementById('trend-fcf').innerHTML = getTrendHTML(latest.freeCashFlowGrowth);
+        }
+
+        function updateTable(growthData) {
+            tableBody.innerHTML = '';
+            growthData.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-50 transition-colors";
+                
+                const colorClass = (val) => val >= 0 ? 'text-emerald-600' : 'text-rose-600';
+
+                row.innerHTML = `
+                    <td class="px-6 py-4 font-medium text-slate-900 whitespace-nowrap">${item.date}</td>
+                    <td class="px-6 py-4 text-right font-mono ${colorClass(item.revenueGrowth)}">${formatPercent(item.revenueGrowth)}</td>
+                    <td class="px-6 py-4 text-right font-mono ${colorClass(item.grossProfitGrowth)}">${formatPercent(item.grossProfitGrowth)}</td>
+                    <td class="px-6 py-4 text-right font-mono ${colorClass(item.netIncomeGrowth)}">${formatPercent(item.netIncomeGrowth)}</td>
+                    <td class="px-6 py-4 text-right font-mono ${colorClass(item.epsgrowth)}">${formatPercent(item.epsgrowth)}</td>
+                    <td class="px-6 py-4 text-right font-mono ${colorClass(item.freeCashFlowGrowth)}">${formatPercent(item.freeCashFlowGrowth)}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        function updateBalanceSheetSection(growthData, reversedData) {
+            // 1. Update Table
+            bsTableBody.innerHTML = '';
+            
+            if (growthData.length === 0) {
+                bsTableBody.innerHTML = '<tr><td colspan="4" class="px-6 py-4 text-center text-slate-500">No balance sheet data available.</td></tr>';
+            } else {
+                growthData.forEach(item => {
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-50 transition-colors border-b border-slate-100";
+                    
+                    const colorClass = (val) => val >= 0 ? 'text-emerald-600' : 'text-rose-600';
+                    const divColorClass = (val) => val >= 0 ? 'text-blue-600' : 'text-slate-500';
+
+                    row.innerHTML = `
+                        <td class="px-6 py-3 font-medium text-slate-900 whitespace-nowrap">${item.date}</td>
+                        <td class="px-6 py-3 text-right font-mono font-medium ${colorClass(item.assetGrowth)}">${formatPercent(item.assetGrowth)}</td>
+                        <td class="px-6 py-3 text-right font-mono font-medium ${colorClass(item.debtGrowth)}">${formatPercent(item.debtGrowth)}</td>
+                        <td class="px-6 py-3 text-right font-mono font-medium ${divColorClass(item.dividendsperShareGrowth)}">${formatPercent(item.dividendsperShareGrowth)}</td>
+                    `;
+                    bsTableBody.appendChild(row);
+                });
+            }
+
+            // 2. Update Chart
+            if (bsChartInstance) bsChartInstance.destroy();
+            
+            const ctxBs = document.getElementById('balanceSheetChart').getContext('2d');
+            bsChartInstance = new Chart(ctxBs, {
+                type: 'bar',
+                data: {
+                    labels: reversedData.map(d => d.date.substring(0, 4)),
+                    datasets: [
+                        {
+                            label: 'Asset Growth',
+                            data: reversedData.map(d => d.assetGrowth),
+                            backgroundColor: '#3b82f6',
+                            borderRadius: 4,
+                            barPercentage: 0.6,
+                        },
+                        {
+                            label: 'Debt Growth',
+                            data: reversedData.map(d => d.debtGrowth),
+                            backgroundColor: '#f43f5e',
+                            borderRadius: 4,
+                            barPercentage: 0.6,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: { 
+                            position: 'bottom',
+                            labels: { usePointStyle: true, padding: 20 }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                            titleColor: '#1e293b',
+                            bodyColor: '#475569',
+                            borderColor: '#e2e8f0',
+                            borderWidth: 1,
+                            padding: 10,
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + (context.raw * 100).toFixed(2) + '%';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { 
+                                maxRotation: 0,
+                                font: { size: 10 }
+                            }
+                        },
+                        y: {
+                            border: { display: false },
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                callback: function(value) { return (value * 100).toFixed(0) + '%'; }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateCharts(data) {
+            const labels = data.map(d => d.date.substring(0, 4));
+            
+            // Destroy existing charts if they exist
+            if (mainChartInstance) mainChartInstance.destroy();
+            if (secondaryChartInstance) secondaryChartInstance.destroy();
+
+            // Chart Configuration Utils
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false, // Important for responsive height
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { usePointStyle: true, padding: 20 }
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                        titleColor: '#1e293b',
+                        bodyColor: '#475569',
+                        borderColor: '#e2e8f0',
+                        borderWidth: 1,
+                        padding: 10,
+                        displayColors: true,
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': ' + (context.raw * 100).toFixed(2) + '%';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { size: 10 } }
+                    },
+                    y: {
+                        border: { display: false },
+                        grid: { color: '#f1f5f9' },
+                        ticks: {
+                            callback: function(value) { return (value * 100).toFixed(0) + '%'; }
+                        }
+                    }
+                }
+            };
+
+            // Main Chart: Revenue vs Net Income
+            const ctx1 = document.getElementById('mainChart').getContext('2d');
+            mainChartInstance = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Revenue Growth',
+                            data: data.map(d => d.revenueGrowth),
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Net Income Growth',
+                            data: data.map(d => d.netIncomeGrowth),
+                            borderColor: '#10b981',
+                            backgroundColor: '#10b981',
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            fill: false,
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: commonOptions
+            });
+
+            // Secondary Chart: EPS vs FCF
+            const ctx2 = document.getElementById('secondaryChart').getContext('2d');
+            secondaryChartInstance = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'EPS Growth',
+                            data: data.map(d => d.epsgrowth),
+                            backgroundColor: '#8b5cf6',
+                            borderRadius: 4,
+                        },
+                        {
+                            label: 'FCF Growth',
+                            data: data.map(d => d.freeCashFlowGrowth),
+                            backgroundColor: '#f59e0b',
+                            borderRadius: 4,
+                        }
+                    ]
+                },
+                options: commonOptions
+            });
+        }
+
+        // Initial Load
+        fetchData();
+
+    </script>
+</body>
+</html>
